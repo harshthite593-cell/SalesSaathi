@@ -6,12 +6,13 @@ A polished sales workspace for remembering customer conversations, generating th
 
 ## What’s included
 
-- Responsive dashboard with follow-ups, lead signals, recent call memories, and suggested next actions.
+- Responsive dashboard and an action center: AI-suggested reminders, overdue follow-ups, one-tap completion, and next-day snoozing.
 - Customer catalog with search, status filtering, sentiment, and a per-customer call timeline.
-- Audio analysis flow for MP3/WAV/M4A recordings up to 25 MB: Whisper transcription, GPT-4o-mini structured analysis, and memory/pitch summaries in Hinglish.
+- Audio analysis flow for MP3/WAV/M4A recordings up to 25 MB: Whisper transcription, GPT-4o-mini structured analysis, transcript evidence quotes, and memory/pitch summaries in Hinglish.
+- Customer stage confirmation with reason/deal value history; analytics use recorded stage-change events for period trends and decline-reason learning.
 - Manager analytics, sales objection playbook, and validated email sign-in/sign-up.
-- Supabase schema with profiles, customers, calls, battle cards, role-aware row-level security, indexes, triggers, and realistic seed data.
-- Local demo mode when Supabase is not configured. Demo customer edits are stored in the browser; AI processing is unavailable without Supabase authentication.
+- Supabase schema with profiles, customers, calls, tasks, deal-stage event history, battle cards, role-aware RLS, atomic call/task persistence, and realistic seed data.
+- Local demo mode when Supabase is not configured. Demo customer edits are stored in the browser; AI processing is unavailable without Supabase authentication. The upload review presents evidence quotes and allows the user to opt into applying the suggested stage and creating a reminder.
 
 ## Run locally
 

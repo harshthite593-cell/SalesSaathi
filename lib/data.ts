@@ -1,4 +1,4 @@
-import type { BattleCard, Customer } from './types';
+import type { BattleCard, Customer, FollowUpTask } from './types';
 
 const today = new Date();
 const iso = (offset: number) => { const d = new Date(today); d.setDate(d.getDate() + offset); return d.toISOString().slice(0, 10); };
@@ -12,6 +12,9 @@ export const customers: Customer[] = [
   { id:'cust-7', salesman_id:'demo', name:'Kunal Joshi', phone:'9321098765', city:'Thane', interest_tags:['Business loan','Working capital'], last_issue:'Timing is not right until the next quarter.', status:'declined', follow_up_date:iso(30), sentiment_score:31, total_calls:3, created_at:iso(-32), calls:[] },
   { id:'cust-8', salesman_id:'demo', name:'Meera Iyer', phone:'9898989898', city:'Pune', interest_tags:['Solar rooftop','Subsidy','3kW system'], last_issue:'Needs clarity on subsidy paperwork and payback period.', status:'follow_up', follow_up_date:iso(0), sentiment_score:81, total_calls:3, created_at:iso(-18), calls:[] }
 ];
+// Sample stage events make the demo journey auditable without implying recent performance.
+for(const customer of customers){customer.deal_events=[{id:`event-${customer.id}-seed`,customer_id:customer.id,salesman_id:customer.salesman_id,from_status:customer.status==='new'?null:'new',to_status:customer.status,reason:customer.status==='cracked'||customer.status==='declined'?customer.last_issue:null,deal_value:null,created_at:new Date(customer.created_at).toISOString()}];}
+export const followUpTasks: FollowUpTask[] = customers.filter(c=>c.status==='follow_up'||c.status==='interested').map(customer=>({id:`task-${customer.id}`,customer_id:customer.id,salesman_id:customer.salesman_id,title:customer.calls?.[0]?.next_action||`Follow up about ${customer.interest_tags[0]||'their requirements'}`,due_at:new Date(`${customer.follow_up_date}T09:00:00`).toISOString(),status:'open',priority:customer.sentiment_score>=80?'high':'normal',source_call_id:customer.calls?.[0]?.id||null,created_at:new Date().toISOString()}));
 export const battleCards: BattleCard[] = [
  {id:'b1',trigger_keyword:['price','expensive','cost','budget','महंगा'],title:'“Price is too high”',what_to_say:'“I understand staying within budget matters. If we compare the monthly value and the cost of waiting, would that help you decide? I can also show a plan that fits your target.”',what_not_to_say:'“This is the cheapest you’ll find.” Avoid dismissing the budget concern or offering a discount before understanding the real objection.'},
  {id:'b2',trigger_keyword:['trust','proof','claim','guarantee','भरोसा'],title:'“Can I trust this?”',what_to_say:'“That’s a fair question. Let me share the written terms and verified customer outcomes, then we can walk through what is and isn’t covered.”',what_not_to_say:'“Trust me, it’ll be fine.” Never make guarantees that are not in the contract.'},
