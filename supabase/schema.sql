@@ -6,6 +6,7 @@ create extension if not exists pgcrypto;
 do $$ begin create type public.user_role as enum ('salesman','manager'); exception when duplicate_object then null; end $$;
 do $$ begin create type public.customer_status as enum ('new','interested','follow_up','cracked','declined'); exception when duplicate_object then null; end $$;
 do $$ begin create type public.objection_reason as enum ('price','trust','timing','competitor','not_interested','other'); exception when duplicate_object then null; end $$;
+do $$ begin create type public.follow_up_task_status as enum ('open','completed'); exception when duplicate_object then null; end $$;
 
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
@@ -23,12 +24,16 @@ create table if not exists public.customers (
   city text not null default '',
   interest_tags text[] not null default '{}',
   last_issue text not null default '',
+  status_reason text not null default '',
+  deal_value numeric(12,2) check (deal_value is null or deal_value >= 0),
   status public.customer_status not null default 'new',
   follow_up_date date not null default current_date,
   sentiment_score integer not null default 50 check (sentiment_score between 0 and 100),
   total_calls integer not null default 0 check (total_calls >= 0),
   created_at timestamptz not null default now()
 );
+alter table public.customers add column if not exists status_reason text not null default '';
+alter table public.customers add column if not exists deal_value numeric(12,2) check (deal_value is null or deal_value >= 0);
 create table if not exists public.calls (
   id uuid primary key default gen_random_uuid(),
   customer_id uuid not null references public.customers(id) on delete cascade,
@@ -53,6 +58,28 @@ create table if not exists public.battle_cards (
   what_not_to_say text not null,
   created_at timestamptz not null default now()
 );
+create table if not exists public.follow_up_tasks (
+  id uuid primary key default gen_random_uuid(),
+  customer_id uuid not null references public.customers(id) on delete cascade,
+  salesman_id uuid not null references auth.users(id) on delete cascade,
+  source_call_id uuid unique references public.calls(id) on delete set null,
+  title text not null check (char_length(title) between 1 and 500),
+  due_at timestamptz not null,
+  status public.follow_up_task_status not null default 'open',
+  priority text not null default 'normal' check (priority in ('normal','high')) ,
+  completed_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.deal_events (
+  id uuid primary key default gen_random_uuid(),
+  customer_id uuid not null references public.customers(id) on delete cascade,
+  salesman_id uuid not null references auth.users(id) on delete cascade,
+  from_status public.customer_status,
+  to_status public.customer_status not null,
+  reason text,
+  deal_value numeric(12,2) check (deal_value is null or deal_value >= 0),
+  created_at timestamptz not null default now()
+);
 create table if not exists public.ai_request_windows (
   user_id uuid primary key references auth.users(id) on delete cascade,
   window_start timestamptz not null,
@@ -66,6 +93,9 @@ create index if not exists customers_salesman_followup_idx on public.customers(s
 create index if not exists customers_status_idx on public.customers(status);
 create index if not exists calls_customer_created_idx on public.calls(customer_id, created_at desc);
 create index if not exists calls_salesman_created_idx on public.calls(salesman_id, created_at desc);
+create index if not exists follow_up_tasks_owner_due_idx on public.follow_up_tasks(salesman_id,status,due_at);
+create index if not exists deal_events_customer_created_idx on public.deal_events(customer_id,created_at desc);
+create index if not exists deal_events_team_created_idx on public.deal_events(salesman_id,created_at desc);
 
 -- Resolve role via a SECURITY DEFINER helper to avoid recursive profiles RLS checks.
 create or replace function public.is_manager() returns boolean
@@ -74,6 +104,18 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function public.is_manager() from public;
 grant execute on function public.is_manager() to authenticated;
+
+create or replace function public.log_customer_status_change() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if TG_OP = 'UPDATE' and old.status is not distinct from new.status then return new; end if;
+  insert into public.deal_events (customer_id,salesman_id,from_status,to_status,reason,deal_value)
+  values (new.id,new.salesman_id,case when TG_OP='INSERT' then null else old.status end,new.status,coalesce(nullif(new.status_reason,''),nullif(new.last_issue,'')),new.deal_value);
+  return new;
+end;
+$$;
+drop trigger if exists customers_log_status_change on public.customers;
+create trigger customers_log_status_change after insert or update of status on public.customers for each row execute procedure public.log_customer_status_change();
 
 -- Atomic per-user AI quota. Keep this function parameter-free so clients cannot
 -- raise their own limit; only authenticated API requests can consume a slot.
@@ -121,6 +163,8 @@ alter table public.profiles enable row level security;
 alter table public.customers enable row level security;
 alter table public.calls enable row level security;
 alter table public.battle_cards enable row level security;
+alter table public.follow_up_tasks enable row level security;
+alter table public.deal_events enable row level security;
 
 drop policy if exists "Read own profile or manager profiles" on public.profiles;
 create policy "Read own profile or manager profiles" on public.profiles for select to authenticated using (id = (select auth.uid()) or (select public.is_manager()));
@@ -147,6 +191,11 @@ create policy "Managers update or delete calls" on public.calls for update to au
 drop policy if exists "Managers delete calls" on public.calls;
 create policy "Managers delete calls" on public.calls for delete to authenticated using (salesman_id = (select auth.uid()) or (select public.is_manager()));
 
+drop policy if exists "Salesmen manage own follow-up tasks" on public.follow_up_tasks;
+create policy "Salesmen manage own follow-up tasks" on public.follow_up_tasks for all to authenticated using (salesman_id=(select auth.uid()) or (select public.is_manager())) with check (salesman_id=(select auth.uid()) or (select public.is_manager()));
+drop policy if exists "Salesmen and managers read deal event history" on public.deal_events;
+create policy "Salesmen and managers read deal event history" on public.deal_events for select to authenticated using (salesman_id=(select auth.uid()) or (select public.is_manager()));
+
 drop policy if exists "Authenticated users read playbook" on public.battle_cards;
 create policy "Authenticated users read playbook" on public.battle_cards for select to authenticated using (true);
 drop policy if exists "Managers manage playbook" on public.battle_cards;
@@ -156,6 +205,43 @@ grant select on public.profiles to authenticated;
 grant update (name, avatar_url) on public.profiles to authenticated;
 grant select, insert, update, delete on public.customers to authenticated;
 grant select, insert, update, delete on public.calls to authenticated;
+grant select, insert, update, delete on public.follow_up_tasks to authenticated;
+grant select on public.deal_events to authenticated;
+
+-- Persist the call, customer memory, outcome event, and optional task atomically.
+create or replace function public.save_call_memory(p_call jsonb,p_updates jsonb,p_create_task boolean) returns uuid
+language plpgsql volatile security invoker set search_path = '' as $$
+declare
+  caller uuid := (select auth.uid());
+  new_call_id uuid := coalesce(nullif(p_call->>'id','')::uuid,gen_random_uuid());
+  customer uuid := nullif(p_call->>'customer_id','')::uuid;
+  next_status public.customer_status;
+  next_due date;
+begin
+  if caller is null then raise exception 'Authentication required'; end if;
+  insert into public.calls (id,customer_id,salesman_id,audio_url,transcript,summary,interested_score,objection_reason,competitor_name,next_action,pitch_for_next_call,duration_sec,talk_ratio_salesman,created_at)
+  values (new_call_id,customer,caller,p_call->>'audio_url',coalesce(p_call->>'transcript',''),coalesce(p_call->>'summary',''),coalesce((p_call->>'interested_score')::integer,50),nullif(p_call->>'objection_reason','')::public.objection_reason,p_call->>'competitor_name',coalesce(p_call->>'next_action',''),coalesce(array(select jsonb_array_elements_text(p_call->'pitch_for_next_call')),'{}'),coalesce((p_call->>'duration_sec')::integer,0),coalesce((p_call->>'talk_ratio_salesman')::integer,50),coalesce((p_call->>'created_at')::timestamptz,now()));
+  next_status := nullif(p_updates->>'status','')::public.customer_status;
+  next_due := nullif(p_updates->>'follow_up_date','')::date;
+  update public.customers set
+    interest_tags = case when p_updates ? 'interest_tags' then array(select jsonb_array_elements_text(p_updates->'interest_tags')) else interest_tags end,
+    last_issue = coalesce(p_updates->>'last_issue',last_issue),
+    status = coalesce(next_status,status),
+    status_reason = coalesce(p_updates->>'status_reason',status_reason),
+    follow_up_date = coalesce(next_due,follow_up_date),
+    sentiment_score = coalesce((p_updates->>'sentiment_score')::integer,sentiment_score),
+    deal_value = coalesce((p_updates->>'deal_value')::numeric,deal_value)
+  where id=customer;
+  if not found then raise exception 'Customer is not available to this account'; end if;
+  if p_create_task and next_due is not null then
+    insert into public.follow_up_tasks (id,customer_id,salesman_id,source_call_id,title,due_at,priority)
+    values (coalesce(nullif(p_updates->>'task_id','')::uuid,gen_random_uuid()),customer,caller,new_call_id,coalesce(nullif(p_call->>'next_action',''),'Follow up with customer'),coalesce(nullif(p_updates->>'task_due_at','')::timestamptz,next_due + time '09:00'),case when coalesce((p_call->>'interested_score')::integer,50)>=75 then 'high' else 'normal' end);
+  end if;
+  return new_call_id;
+end;
+$$;
+revoke all on function public.save_call_memory(jsonb,jsonb,boolean) from public;
+grant execute on function public.save_call_memory(jsonb,jsonb,boolean) to authenticated;
 grant select, insert, update, delete on public.battle_cards to authenticated;
 
 insert into public.battle_cards (trigger_keyword,title,what_to_say,what_not_to_say)
@@ -166,6 +252,11 @@ select v.trigger_keyword,v.title,v.what_to_say,v.what_not_to_say from (values
  (array['timing','later','busy']::text[],'“Not right now”','No problem. What would need to change for this to become a priority? Shall I check back on a date that works better?','You’ll miss out if you wait. Respect their timeline and agree a specific next step.')
 ) as v(trigger_keyword,title,what_to_say,what_not_to_say)
 where not exists (select 1 from public.battle_cards b where b.title=v.title);
+
+-- Backfill each existing customer with a baseline stage snapshot when upgrading from an older schema.
+insert into public.deal_events (customer_id,salesman_id,from_status,to_status,reason,deal_value,created_at)
+select c.id,c.salesman_id,null,c.status,coalesce(nullif(c.status_reason,''),nullif(c.last_issue,'')),c.deal_value,c.created_at
+from public.customers c where not exists (select 1 from public.deal_events e where e.customer_id=c.id);
 
 -- Seed realistic demo customers for the first existing salesman profile. For multiple
 -- demo workspaces, run a customized seed per profile (phone is globally unique by design).
@@ -183,6 +274,11 @@ cross join (values
  ('Meera Iyer','9898989898','Pune',array['Solar rooftop','Subsidy','3kW system']::text[],'Needs clarity on subsidy paperwork and payback period.','follow_up',0,81,3)
 ) as v(name,phone,city,tags,issue,status,followup,sentiment,calls)
 where not exists (select 1 from public.customers c where c.phone=v.phone);
+
+insert into public.follow_up_tasks (customer_id,salesman_id,title,due_at,priority)
+select c.id,c.salesman_id,'Follow up: '||coalesce(c.interest_tags[1],c.name),c.follow_up_date + time '09:00',case when c.sentiment_score>=75 then 'high' else 'normal' end
+from public.customers c where c.status in ('interested','follow_up')
+  and not exists (select 1 from public.follow_up_tasks t where t.customer_id=c.id and t.status='open');
 
 -- Private recording bucket. The first object path segment must be the caller's uid.
 insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types)

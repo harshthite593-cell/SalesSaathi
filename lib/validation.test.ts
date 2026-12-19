@@ -33,6 +33,11 @@ describe('AI response contract',()=>{
   it('accepts an analysis with a real ISO date and three next-call pitches',()=>{
     expect(aiAnalysisSchema.safeParse(validAnalysis).success).toBe(true);
   });
+  it('accepts bounded transcript evidence and rejects unsupported evidence payloads',()=>{
+    expect(aiAnalysisSchema.safeParse({...validAnalysis,evidence:[{claim:'Price concern',quote:'The monthly payment is too high.'}]}).success).toBe(true);
+    expect(aiAnalysisSchema.safeParse({...validAnalysis,evidence:Array.from({length:4},(_,i)=>({claim:`Claim ${i}`,quote:'A real quote'}))}).success).toBe(false);
+    expect(aiAnalysisSchema.safeParse({...validAnalysis,evidence:[{claim:'No quote',quote:''}]}).success).toBe(false);
+  });
   it('rejects invalid dates, scores, and pitch counts instead of persisting them',()=>{
     expect(aiAnalysisSchema.safeParse({...validAnalysis,follow_up_date:'2026-99-45'}).success).toBe(false);
     expect(aiAnalysisSchema.safeParse({...validAnalysis,sentiment:101}).success).toBe(false);

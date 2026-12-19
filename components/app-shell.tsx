@@ -4,12 +4,12 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
 import { motion } from 'framer-motion';
-import { Activity, BarChart3, Bell, BookOpen, ChevronDown, CircleHelp, LayoutDashboard, Plus, Search, Sparkles, Users, UploadCloud, Zap } from 'lucide-react';
+import { Activity, BarChart3, Bell, BookOpen, ChevronDown, CircleHelp, LayoutDashboard, ListTodo, Plus, Search, Sparkles, Users, UploadCloud, Zap } from 'lucide-react';
 import { useApp } from '@/components/app-provider';
 import type { ReactNode } from 'react';
 
 const nav = [
- { title:'Workspace', links:[{label:'Overview',href:'/dashboard',icon:LayoutDashboard},{label:'Customers',href:'/customers',icon:Users},{label:'Call intelligence',href:'/upload',icon:UploadCloud}] },
+ { title:'Workspace', links:[{label:'Overview',href:'/dashboard',icon:LayoutDashboard},{label:'Customers',href:'/customers',icon:Users},{label:'Action center',href:'/tasks',icon:ListTodo},{label:'Call intelligence',href:'/upload',icon:UploadCloud}] },
  { title:'Grow', links:[{label:'Team analytics',href:'/analytics',icon:BarChart3},{label:'Sales playbook',href:'/playbook',icon:BookOpen}] }
 ];
 export function AppShell({ children }: { children: ReactNode }) {
@@ -33,7 +33,7 @@ export function AppShell({ children }: { children: ReactNode }) {
    </header>
    <motion.main key={path} initial={{opacity:0,y:8}} animate={{opacity:1,y:0}} transition={{duration:.28,ease:'easeOut'}} className="mx-auto max-w-[1440px] px-4 pb-28 pt-7 sm:px-6 md:px-9 md:pb-10">{error&&<div role="alert" className="mb-5 rounded-xl border border-rose-400/15 bg-rose-400/[.06] px-4 py-3 text-xs text-rose-200">Workspace sync issue: {error}. Check your Supabase schema and permissions.</div>}{children}</motion.main>
   </div>
-  <nav className="mobile-bottom fixed inset-x-0 bottom-0 z-50 flex items-center justify-around border-t border-white/[.07] bg-[#090b13]/95 px-2 py-2 backdrop-blur-xl md:hidden">{[{href:'/dashboard',icon:LayoutDashboard,label:'Home'},{href:'/customers',icon:Users,label:'People'},{href:'/upload',icon:UploadCloud,label:'Call'},{href:'/analytics',icon:Activity,label:'Insights'},{href:'/playbook',icon:BookOpen,label:'Playbook'}].map(({href,icon:Icon,label})=><Link key={href} href={href} className={`flex min-w-[54px] flex-col items-center gap-1 rounded-xl px-2 py-1.5 ${active(href)?'text-violet-300':'text-slate-500'}`}><Icon size={18}/><span className="text-[9px] font-medium">{label}</span></Link>)}</nav>
+  <nav className="mobile-bottom fixed inset-x-0 bottom-0 z-50 flex items-center justify-around overflow-x-auto border-t border-white/[.07] bg-[#090b13]/95 px-2 py-2 backdrop-blur-xl md:hidden">{[{href:'/dashboard',icon:LayoutDashboard,label:'Home'},{href:'/customers',icon:Users,label:'People'},{href:'/tasks',icon:ListTodo,label:'Tasks'},{href:'/upload',icon:UploadCloud,label:'Call'},{href:'/analytics',icon:Activity,label:'Insights'},{href:'/playbook',icon:BookOpen,label:'Playbook'}].map(({href,icon:Icon,label})=><Link key={href} href={href} className={`flex min-w-[54px] flex-col items-center gap-1 rounded-xl px-2 py-1.5 ${active(href)?'text-violet-300':'text-slate-500'}`}><Icon size={18}/><span className="text-[9px] font-medium">{label}</span></Link>)}</nav>
  </div>;
 }
 export function PageHeading({eyebrow,title,description,children}:{eyebrow?:string,title:ReactNode,description?:string,children?:ReactNode}) { return <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div>{eyebrow&&<div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.18em] text-violet-300"><Sparkles size={12}/>{eyebrow}</div>}<h1 className="font-display text-2xl font-bold tracking-tight text-white sm:text-[30px]">{title}</h1>{description&&<p className="mt-1.5 max-w-2xl text-sm text-slate-400">{description}</p>}</div>{children&&<div className="flex shrink-0 items-center gap-2">{children}</div>}</div>; }
