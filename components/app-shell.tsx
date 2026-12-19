@@ -1,0 +1,39 @@
+'use client';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect } from 'react';
+import { supabase } from '@/lib/supabase';
+import { motion } from 'framer-motion';
+import { Activity, BarChart3, Bell, BookOpen, ChevronDown, CircleHelp, LayoutDashboard, Plus, Search, Sparkles, Users, UploadCloud, Zap } from 'lucide-react';
+import { useApp } from '@/components/app-provider';
+import type { ReactNode } from 'react';
+
+const nav = [
+ { title:'Workspace', links:[{label:'Overview',href:'/dashboard',icon:LayoutDashboard},{label:'Customers',href:'/customers',icon:Users},{label:'Call intelligence',href:'/upload',icon:UploadCloud}] },
+ { title:'Grow', links:[{label:'Team analytics',href:'/analytics',icon:BarChart3},{label:'Sales playbook',href:'/playbook',icon:BookOpen}] }
+];
+export function AppShell({ children }: { children: ReactNode }) {
+ const path=usePathname(); const {user,ready,error}=useApp(); const router=useRouter();
+ useEffect(()=>{if(supabase&&ready&&!user.id)router.replace('/login');},[ready,user.id,router]);
+ const active=(href:string)=>path===href||path.startsWith(`${href}/`);
+ const signOut=async()=>{ if(supabase)await supabase.auth.signOut();localStorage.removeItem('dealy-aad-user');router.push('/login'); };
+ return <div className="min-h-screen">
+  <aside className="desktop-only fixed inset-y-0 left-0 z-40 flex w-[248px] flex-col border-r border-white/[.07] bg-[#090b13]/90 px-4 py-5 backdrop-blur-xl">
+   <Link href="/dashboard" className="mb-8 flex items-center gap-3 px-2"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-cyan-400 shadow-lg shadow-violet-500/20"><Sparkles size={19} className="text-white"/></span><span><span className="font-display text-[15px] font-extrabold tracking-tight">dealyaad<span className="text-violet-300">.ai</span></span><span className="block text-[10px] text-slate-500">SALES MEMORY CO-PILOT</span></span></Link>
+   <Link href="/customers" className="mb-6 flex w-full items-center gap-2 rounded-xl border border-white/[.08] bg-white/[.035] px-3 py-2.5 text-left text-xs text-slate-400 hover:bg-white/[.06]"><Search size={14}/><span>Find a customer</span><span className="ml-auto text-[10px] text-slate-600">Browse</span></Link>
+   {nav.map(group=><div key={group.title} className="mb-7"><p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[.16em] text-slate-600">{group.title}</p><div className="space-y-1">{group.links.map(({label,href,icon:Icon})=><Link key={href} href={href} className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] transition ${active(href)?'bg-violet-500/10 text-violet-200 ring-1 ring-violet-400/15':'text-slate-400 hover:bg-white/[.04] hover:text-slate-200'}`}><Icon size={16} strokeWidth={1.8}/>{label}{href==='/upload'&&<span className="ml-auto rounded-full bg-violet-500/15 px-1.5 py-0.5 text-[9px] text-violet-300">AI</span>}</Link>)}</div></div>)}
+   <div className="mt-auto"><div className="mb-3 rounded-2xl border border-violet-400/15 bg-gradient-to-br from-violet-500/[.12] to-cyan-400/[.045] p-4"><div className="mb-2 flex items-center gap-2 text-violet-200"><Zap size={15}/><span className="text-xs font-semibold">Your daily momentum</span></div><p className="text-[11px] leading-relaxed text-slate-400">A thoughtful follow-up today could turn a warm lead into a win.</p><Link href="/customers" className="mt-3 flex items-center gap-1 text-[11px] font-semibold text-violet-200">Review follow-ups <Plus size={12}/></Link></div>
+    <button onClick={signOut} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left hover:bg-white/[.04]"><span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-indigo-400 to-cyan-400 text-xs font-bold text-[#0b0d17]">{user.name.split(' ').map(w=>w[0]).slice(0,2).join('')}</span><span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold">{user.name}</span><span className="block text-[10px] capitalize text-slate-500">{user.role} · {user.id?'Connected workspace':'Demo workspace'}</span></span><ChevronDown size={14} className="text-slate-500"/></button>
+   </div>
+  </aside>
+  <div className="md:pl-[248px]">
+   <header className="sticky top-0 z-30 flex h-[66px] items-center justify-between border-b border-white/[.06] bg-[#080a12]/75 px-5 backdrop-blur-xl md:px-9">
+    <div className="flex items-center gap-2 text-xs text-slate-500"><span className="hidden sm:inline">Workspace</span><span className="hidden text-slate-700 sm:inline">/</span><span className="capitalize text-slate-300">{path.split('/')[1]?.replaceAll('-', ' ')||'Overview'}</span>{path.split('/')[2]&&<><span className="text-slate-700">/</span><span className="text-slate-400">Memory</span></>}</div>
+    <div className="flex items-center gap-2"><Link href="/playbook" className="hidden rounded-lg p-2 text-slate-500 hover:bg-white/[.05] hover:text-white sm:block" aria-label="Sales playbook"><CircleHelp size={17}/></Link><details className="group relative"><summary className="relative list-none rounded-lg p-2 text-slate-400 hover:bg-white/[.05]"><Bell size={17}/><span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-cyan-300"/></summary><div className="absolute right-0 top-11 w-64 rounded-xl border border-white/10 bg-[#121520] p-4 shadow-2xl"><p className="text-xs font-semibold">A gentle nudge</p><p className="mt-1 text-[11px] leading-5 text-slate-400">Your customer follow-ups are ready when you are.</p><Link href="/dashboard" className="mt-3 inline-flex text-[10px] font-semibold text-violet-300">See today’s follow-ups</Link></div></details><Link href="/upload" className="gradient-button ml-2 flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-white"><Plus size={14}/><span className="hidden sm:inline">Log a call</span><span className="sm:hidden">Call</span></Link></div>
+   </header>
+   <motion.main key={path} initial={{opacity:0,y:8}} animate={{opacity:1,y:0}} transition={{duration:.28,ease:'easeOut'}} className="mx-auto max-w-[1440px] px-4 pb-28 pt-7 sm:px-6 md:px-9 md:pb-10">{error&&<div role="alert" className="mb-5 rounded-xl border border-rose-400/15 bg-rose-400/[.06] px-4 py-3 text-xs text-rose-200">Workspace sync issue: {error}. Check your Supabase schema and permissions.</div>}{children}</motion.main>
+  </div>
+  <nav className="mobile-bottom fixed inset-x-0 bottom-0 z-50 flex items-center justify-around border-t border-white/[.07] bg-[#090b13]/95 px-2 py-2 backdrop-blur-xl md:hidden">{[{href:'/dashboard',icon:LayoutDashboard,label:'Home'},{href:'/customers',icon:Users,label:'People'},{href:'/upload',icon:UploadCloud,label:'Call'},{href:'/analytics',icon:Activity,label:'Insights'},{href:'/playbook',icon:BookOpen,label:'Playbook'}].map(({href,icon:Icon,label})=><Link key={href} href={href} className={`flex min-w-[54px] flex-col items-center gap-1 rounded-xl px-2 py-1.5 ${active(href)?'text-violet-300':'text-slate-500'}`}><Icon size={18}/><span className="text-[9px] font-medium">{label}</span></Link>)}</nav>
+ </div>;
+}
+export function PageHeading({eyebrow,title,description,children}:{eyebrow?:string,title:ReactNode,description?:string,children?:ReactNode}) { return <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div>{eyebrow&&<div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.18em] text-violet-300"><Sparkles size={12}/>{eyebrow}</div>}<h1 className="font-display text-2xl font-bold tracking-tight text-white sm:text-[30px]">{title}</h1>{description&&<p className="mt-1.5 max-w-2xl text-sm text-slate-400">{description}</p>}</div>{children&&<div className="flex shrink-0 items-center gap-2">{children}</div>}</div>; }
