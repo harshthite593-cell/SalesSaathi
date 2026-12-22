@@ -26,6 +26,9 @@ pnpm-debug.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# Vercel
+.vercel
+
 # Editor / OS
 .DS_Store
 .vscode/
