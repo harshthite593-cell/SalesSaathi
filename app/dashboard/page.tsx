@@ -9,7 +9,7 @@ import { demoPitch } from '@/lib/data';
 
 export default function DashboardPage(){
  const {customers,tasks,user}=useApp(); const today=customers.filter(c=>{try{return isToday(parseISO(c.follow_up_date))&&c.status!=='cracked'&&c.status!=='declined'}catch{return false}});
- const weekStart=startOfWeek(new Date(),{weekStartsOn:1}); const cracked=customers.filter(c=>{if(c.status!=='cracked')return false;const latestCall=c.calls?.reduce((latest,call)=>new Date(call.created_at)>latest?new Date(call.created_at):latest,new Date(0));return latestCall?latestCall>=weekStart:new Date(c.created_at)>=weekStart;}).length;
+ const weekStart=startOfWeek(new Date(),{weekStartsOn:1}); const cracked=customers.filter(c=>{if(c.status!=='cracked')return false;const latestCall=c.calls?.length?c.calls.reduce((latest,call)=>new Date(call.created_at)>latest?new Date(call.created_at):latest,new Date(0)):null;return latestCall?latestCall>=weekStart:new Date(c.created_at)>=weekStart;}).length;
  const allCalls=customers.flatMap(c=>(c.calls??[]).map(call=>({...call,customer:c}))).sort((a,b)=>b.created_at.localeCompare(a.created_at)).slice(0,4);
  return <AppShell>
   <PageHeading eyebrow="Your sales cockpit" title={<>Good morning, {user.name.split(' ')[0]} <span className="gradient-text">— let’s make today count.</span></>} description="Every conversation remembered. Every next step, right on time."><div className="hidden items-center gap-2 rounded-xl border border-white/[.08] bg-white/[.03] px-3 py-2 text-xs text-slate-400 sm:flex"><CalendarDays size={14} className="text-violet-300"/>{format(new Date(),'EEEE, MMMM d')}</div></PageHeading>

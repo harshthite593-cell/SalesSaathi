@@ -24,23 +24,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [error,setError]=useState('');
   useEffect(()=>{
     let alive=true;
+    const loadWorkspace=async(sessionUser:{id:string;email?:string;user_metadata?:Record<string,unknown>})=>{
+      if(!supabase)return;
+      const [{data:profile,error:profileError},{data:rows,error:rowsError},{data:taskRows,error:taskError}]=await Promise.all([
+        supabase.from('profiles').select('name,role').eq('id',sessionUser.id).maybeSingle(),
+        supabase.from('customers').select('*, calls(*), deal_events(*)').order('created_at',{ascending:false}),
+        supabase.from('follow_up_tasks').select('*').order('due_at',{ascending:true})
+      ]);
+      if(!alive)return;
+      setError(profileError?.message||rowsError?.message||taskError?.message||'');
+      setUserState({id:sessionUser.id,name:profile?.name||(sessionUser.user_metadata?.name as string|undefined)||sessionUser.email?.split('@')[0]||'Sales Rep',email:sessionUser.email||'',role:profile?.role==='manager'?'manager':'salesman'});
+      if(rows)setItems(rows as Customer[]);if(taskRows)setTasks(taskRows as FollowUpTask[]);
+      setReady(true);
+    };
     const boot=async()=>{
       if(supabase){
         try{
           const {data:{session}}=await supabase.auth.getSession();
-          if(session?.user){
-            const [{data:profile,error:profileError},{data:rows,error:rowsError},{data:taskRows,error:taskError}]=await Promise.all([
-              supabase.from('profiles').select('name,role').eq('id',session.user.id).maybeSingle(),
-              supabase.from('customers').select('*, calls(*), deal_events(*)').order('created_at',{ascending:false}),
-              supabase.from('follow_up_tasks').select('*').order('due_at',{ascending:true})
-            ]);
-            if(!alive)return;
-            setError(profileError?.message||rowsError?.message||taskError?.message||'');
-            setUserState({id:session.user.id,name:profile?.name||session.user.user_metadata?.name||session.user.email?.split('@')[0]||'Sales Rep',email:session.user.email||'',role:profile?.role==='manager'?'manager':'salesman'});
-            if(rows)setItems(rows as Customer[]);if(taskRows)setTasks(taskRows as FollowUpTask[]);
-            setReady(true);return;
-          }
-          if(alive){setError('');setItems([]);setTasks([]);setUserState(demoUser);setReady(true);}return;
+          if(!alive)return;
+          if(session?.user){await loadWorkspace(session.user);return;}
+          setError('');setItems([]);setTasks([]);setUserState(demoUser);setReady(true);return;
         }catch(cause){console.error('Supabase session setup failed',cause);if(alive){setError(cause instanceof Error?cause.message:'Could not connect to your workspace.');setItems([]);setTasks([]);setUserState(demoUser);setReady(true);}return;}
       }
       try{
@@ -50,7 +53,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }catch{localStorage.removeItem(DATA_KEY);localStorage.removeItem(TASK_KEY);}
       if(alive)setReady(true);
     };
-    void boot();return()=>{alive=false;};
+    void boot();
+    const subscription=supabase?.auth.onAuthStateChange((event,session)=>{
+      if(event==='SIGNED_OUT'){setError('');setItems([]);setTasks([]);setUserState(demoUser);setReady(true);}
+      else if(event==='SIGNED_IN'&&session?.user){setReady(false);setTimeout(()=>{void loadWorkspace(session.user).catch(cause=>{if(alive){setError(cause instanceof Error?cause.message:'Could not load your workspace.');setReady(true);}});},0);}
+    });
+    return()=>{alive=false;subscription?.data.subscription.unsubscribe();};
   },[]);
   const setUser=useCallback((next:AppUser)=>{setUserState(next);localStorage.setItem(USER_KEY,JSON.stringify(next));},[]);
   const addCustomer=useCallback(async(customer:Customer)=>{

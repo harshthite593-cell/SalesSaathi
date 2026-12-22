@@ -1,6 +1,6 @@
 'use client';
-import { animate, motion, useMotionValue, useTransform } from 'framer-motion';
-import { useEffect } from 'react';
+import { animate, motion } from 'framer-motion';
+import { useEffect, useState } from 'react';
 import type { ElementType } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, ArrowRight, Sparkles, UsersRound } from 'lucide-react';
@@ -9,9 +9,9 @@ import type { CustomerStatus } from '@/lib/types';
 
 export function StatCard({label,value,change,icon:Icon,tone='violet',delay=0}:{label:string,value:number|string,change:string,icon:ElementType,tone?:'violet'|'cyan'|'green'|'amber',delay?:number}) {
  const colors={violet:'text-violet-300 bg-violet-400/10',cyan:'text-cyan-300 bg-cyan-400/10',green:'text-emerald-300 bg-emerald-400/10',amber:'text-amber-300 bg-amber-400/10'};
- const numeric=typeof value==='number'?value:/^\d+$/.test(value)?Number(value):null;const count=useMotionValue(0);const rounded=useTransform(count,current=>Math.round(current).toLocaleString());
- useEffect(()=>{if(numeric===null)return;const controls=animate(count,numeric,{duration:.75,delay});return controls.stop;},[count,numeric,delay]);
- return <motion.div initial={{opacity:0,y:12}} animate={{opacity:1,y:0}} transition={{delay,duration:.35}} className="glass rounded-2xl p-4 sm:p-5"><div className="flex items-start justify-between"><span className="text-xs font-medium text-slate-400">{label}</span><span className={`flex h-8 w-8 items-center justify-center rounded-xl ${colors[tone]}`}><Icon size={16}/></span></div><div className="mt-4 flex items-end justify-between"><strong className="font-display text-[27px] font-bold tracking-tight">{numeric===null?value:<motion.span>{rounded}</motion.span>}</strong><span className="flex items-center gap-1 pb-1 text-[10px] font-medium text-emerald-300"><ArrowUpRight size={12}/>{change}</span></div></motion.div>;
+ const numeric=typeof value==='number'?value:/^\d+$/.test(value)?Number(value):null;const [display,setDisplay]=useState<number|string>(value);
+ useEffect(()=>{if(numeric===null){setDisplay(value);return;}const controls=animate(0,numeric,{duration:.75,delay,onUpdate:latest=>setDisplay(Math.round(latest))});return()=>controls.stop();},[numeric,value,delay]);
+ return <motion.div initial={{opacity:0,y:12}} animate={{opacity:1,y:0}} transition={{delay,duration:.35}} className="glass rounded-2xl p-4 sm:p-5"><div className="flex items-start justify-between"><span className="text-xs font-medium text-slate-400">{label}</span><span className={`flex h-8 w-8 items-center justify-center rounded-xl ${colors[tone]}`}><Icon size={16}/></span></div><div className="mt-4 flex items-end justify-between"><strong className="font-display text-[27px] font-bold tracking-tight">{typeof display==='number'?display.toLocaleString():display}</strong><span className="flex items-center gap-1 pb-1 text-[10px] font-medium text-emerald-300"><ArrowUpRight size={12}/>{change}</span></div></motion.div>;
 }
 export function StatusBadge({status}:{status:CustomerStatus}) {
  const styles:Record<CustomerStatus,string>={new:'bg-slate-400/10 text-slate-300 border-slate-400/15',interested:'bg-cyan-400/10 text-cyan-300 border-cyan-400/15',follow_up:'bg-violet-400/10 text-violet-300 border-violet-400/15',cracked:'bg-emerald-400/10 text-emerald-300 border-emerald-400/15',declined:'bg-rose-400/10 text-rose-300 border-rose-400/15'};
